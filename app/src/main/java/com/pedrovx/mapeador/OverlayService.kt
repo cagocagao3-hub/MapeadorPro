@@ -28,7 +28,7 @@ class OverlayService : Service() {
     private lateinit var customCursorView: View
 
     private var isPanelOpen = false
-    private var isEditMode = true // Começa aberto em modo de edição para posicionar no HUD do FF
+    private var isEditMode = true 
     private val activeKeys = mutableSetOf<Int>()
 
     private var currentAimX = 500f
@@ -49,16 +49,17 @@ class OverlayService : Service() {
 
     private fun setupHudLayer() {
         hudContainer = FrameLayout(this)
+        
         hudParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         )
 
-        // Seta / Cursor Verde estilo GG/Panda Pro
         customCursorView = object : View(this) {
             private val paintFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#00E676")
@@ -287,7 +288,7 @@ class OverlayService : Service() {
                 setStroke(2, Color.parseColor("#00E676"))
             }
             setPadding(24, 24, 24, 24)
-            visibility = View.VISIBLE // Começa aberto para facilitar a configuração inicial no HUD do jogo
+            visibility = View.VISIBLE
         }
 
         controlPanel.addView(createGridButton("🚪 Sair") { stopSelf() })
@@ -296,7 +297,7 @@ class OverlayService : Service() {
             MapperConfig.saveConfig(this@OverlayService)
             setEditMode(false)
             toggleControlPanel()
-            Toast.makeText(this@OverlayService, "HUD Salvo! Modo jogo ativado.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@OverlayService, "Modo Jogo Ativo!", Toast.LENGTH_SHORT).show()
         })
         controlPanel.addView(createGridButton("⚙️ Sensi X/Y") { showSensDialog() })
         controlPanel.addView(createGridButton("🎯 Tecla Suspender") { promptSuspendKey() })
@@ -395,6 +396,15 @@ class OverlayService : Service() {
 
     private fun setEditMode(edit: Boolean) {
         isEditMode = edit
+        if (edit) {
+            hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        } else {
+            hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        }
+        windowManager.updateViewLayout(hudContainer, hudParams)
         updateCursorState()
     }
 
@@ -437,7 +447,6 @@ class OverlayService : Service() {
         var dY = 0f
         var moved = false
 
-        // Sistema fluído de arrastar o botão para qualquer lugar da tela (inclusive no HUD do FF)
         view.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -468,7 +477,6 @@ class OverlayService : Service() {
             }
         }
 
-        // Excluir botão com clique longo
         view.setOnLongClickListener {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Excluir Botão")
