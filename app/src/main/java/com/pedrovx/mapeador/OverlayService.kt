@@ -160,7 +160,7 @@ class OverlayService : Service() {
         if (isDown) {
             val btn = MapperConfig.controls.find { !it.isMouseButton && it.inputCode == keyCode && it.type == ControlType.BUTTON }
             if (btn != null) {
-                ShizukuHelper.injectTap(btn.x + (btn.size / 2f), btn.y + (btn.size / 2f))
+                ShizukuHelper.injectTap((btn.x + btn.size / 2f).toInt(), (btn.y + btn.size / 2f).toInt())
             }
         }
     }
@@ -168,7 +168,7 @@ class OverlayService : Service() {
     private fun handleMouseButtonAction(buttonState: Int) {
         val btn = MapperConfig.controls.find { it.isMouseButton && it.inputCode == buttonState && it.type == ControlType.BUTTON }
         if (btn != null) {
-            ShizukuHelper.injectTap(btn.x + (btn.size / 2f), btn.y + (btn.size / 2f))
+            ShizukuHelper.injectTap((btn.x + btn.size / 2f).toInt(), (btn.y + btn.size / 2f).toInt())
         }
     }
 
