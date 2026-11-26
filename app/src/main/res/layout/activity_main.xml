@@ -5,66 +5,62 @@
     android:orientation="vertical"
     android:gravity="center_horizontal"
     android:padding="20dp"
-    android:background="#0A0E17">
+    android:background="#090D16">
 
-    <!-- Topo / Título -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="🎮 MAPPINGS PRO"
+        android:text="⚡ MAPPINGS PRO"
         android:textColor="#00E676"
-        android:textSize="22sp"
+        android:textSize="26sp"
         android:textStyle="bold"
         android:layout_marginTop="24dp"
-        android:layout_marginBottom="8dp"/>
+        android:layout_marginBottom="4dp"/>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Mouse &amp; Keyboard Mapper for Android"
-        android:textColor="#90A4AE"
+        android:text="Keymapper • Mouse Look 360° • OTG Engine"
+        android:textColor="#64748B"
         android:textSize="12sp"
         android:layout_marginBottom="24dp"/>
 
-    <!-- Caixa de Status do Sistema -->
     <TextView
         android:id="@+id/statusText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Verificando periféricos e Shizuku..."
-        android:textColor="#FFFFFF"
+        android:text="Verificando dispositivos..."
+        android:textColor="#E2E8F0"
         android:textSize="13sp"
-        android:background="#131C2E"
+        android:background="#111827"
         android:padding="16dp"
-        android:layout_marginBottom="24dp"
-        android:elevation="4dp"/>
+        android:layout_marginBottom="24dp"/>
 
-    <!-- Botões de Ação Modernos -->
     <Button
         android:id="@+id/btnShizuku"
         android:layout_width="match_parent"
         android:layout_height="52dp"
-        android:text="1. Conectar / Autorizar Shizuku"
+        android:text="1. Abrir / Verificar Shizuku"
         android:backgroundTint="#1E293B"
         android:textColor="#FFFFFF"
         android:textStyle="bold"
-        android:layout_marginBottom="12dp"/>
+        android:layout_marginBottom="10dp"/>
 
     <Button
         android:id="@+id/btnOverlayPerm"
         android:layout_width="match_parent"
         android:layout_height="52dp"
-        android:text="2. Permitir Sobreposição (Overlay)"
+        android:text="2. Permitir Bolinha Flutuante"
         android:backgroundTint="#1E293B"
         android:textColor="#FFFFFF"
         android:textStyle="bold"
-        android:layout_marginBottom="12dp"/>
+        android:layout_marginBottom="10dp"/>
 
     <Button
         android:id="@+id/btnAccessPerm"
         android:layout_width="match_parent"
         android:layout_height="52dp"
-        android:text="3. Ativar Serviço de Acessibilidade"
+        android:text="3. Ativar Motor de Toque (Acessibilidade)"
         android:backgroundTint="#1E293B"
         android:textColor="#FFFFFF"
         android:textStyle="bold"
@@ -73,9 +69,9 @@
     <Button
         android:id="@+id/btnStartHud"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:text="🚀 INICIAR JOGO / HUD"
-        android:backgroundTint="#00C853"
+        android:layout_height="58dp"
+        android:text="🎮 ESCOLHER JOGO E INICIAR"
+        android:backgroundTint="#00E676"
         android:textColor="#000000"
         android:textStyle="bold"
         android:textSize="16sp"/>
