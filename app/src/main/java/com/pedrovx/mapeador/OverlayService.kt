@@ -102,10 +102,17 @@ class OverlayService : Service() {
                     val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
 
                     if (MapperConfig.isMouseSuspended) {
-                        val maxW = (hudContainer.width - 60).coerceAtLeast(0).toFloat()
-                        val maxH = (hudContainer.height - 60).coerceAtLeast(0).toFloat()
-                        customCursorView.x = (customCursorView.x + (dx * 1.5f)).coerceIn(0f, maxW)
-                        customCursorView.y = (customCursorView.y + (dy * 1.5f)).coerceIn(0f, maxH)
+                        val maxW = (hudContainer.width - 60).toFloat()
+                        val maxH = (hudContainer.height - 60).toFloat()
+                        
+                        var newX = customCursorView.x + (dx * 1.5f)
+                        var newY = customCursorView.y + (dy * 1.5f)
+
+                        if (newX < 0f) newX = 0f else if (newX > maxW) newX = maxW
+                        if (newY < 0f) newY = 0f else if (newY > maxH) newY = maxH
+
+                        customCursorView.x = newX
+                        customCursorView.y = newY
                     } else {
                         processMouseLook(dx, dy)
                     }
@@ -467,7 +474,7 @@ class OverlayService : Service() {
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Excluir Botão")
                     .setMessage("Deseja apagar o botão '${c.label}'?")
-                    .setPositiveButton("Exclủy") { _, _ ->
+                    .setPositiveButton("Excluir") { _, _ ->
                         MapperConfig.controls.remove(c)
                         hudContainer.removeView(view)
                         MapperConfig.saveConfig(this)
