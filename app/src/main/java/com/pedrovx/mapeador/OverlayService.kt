@@ -102,11 +102,11 @@ class OverlayService : Service() {
                     val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
 
                     if (MapperConfig.isMouseSuspended) {
-                        val maxW: Float = (hudContainer.width - 60).toFloat()
-                        val maxH: Float = (hudContainer.height - 60).toFloat()
+                        val maxW = (hudContainer.width - 60).toFloat()
+                        val maxH = (hudContainer.height - 60).toFloat()
                         
-                        var newX: Float = customCursorView.x + (dx * 1.5f)
-                        var newY: Float = customCursorView.y + (dy * 1.5f)
+                        var newX = customCursorView.x + (dx * 1.5f)
+                        var newY = customCursorView.y + (dy * 1.5f)
 
                         if (newX < 0f) newX = 0f else if (newX > maxW) newX = maxW
                         if (newY < 0f) newY = 0f else if (newY > maxH) newY = maxH
@@ -160,7 +160,7 @@ class OverlayService : Service() {
         if (isDown) {
             val btn = MapperConfig.controls.find { !it.isMouseButton && it.inputCode == keyCode && it.type == ControlType.BUTTON }
             if (btn != null) {
-                ShizukuHelper.injectTap((btn.x + btn.size / 2f).toInt(), (btn.y + btn.size / 2f).toInt())
+                ShizukuHelper.injectTap(btn.x + (btn.size / 2f), btn.y + (btn.size / 2f))
             }
         }
     }
@@ -168,7 +168,7 @@ class OverlayService : Service() {
     private fun handleMouseButtonAction(buttonState: Int) {
         val btn = MapperConfig.controls.find { it.isMouseButton && it.inputCode == buttonState && it.type == ControlType.BUTTON }
         if (btn != null) {
-            ShizukuHelper.injectTap((btn.x + btn.size / 2f).toInt(), (btn.y + btn.size / 2f).toInt())
+            ShizukuHelper.injectTap(btn.x + (btn.size / 2f), btn.y + (btn.size / 2f))
         }
     }
 

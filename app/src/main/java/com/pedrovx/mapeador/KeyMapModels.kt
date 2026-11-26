@@ -11,7 +11,7 @@ enum class ControlType { BUTTON, JOYSTICK, MOUSE_LOOK }
 data class MappedControl(
     val id: String,
     val type: ControlType,
-    var inputCode: Int,       // KeyCode ou MotionEvent.BUTTON_*
+    var inputCode: Int,
     var isMouseButton: Boolean = false,
     var label: String,
     var x: Float,

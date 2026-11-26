@@ -41,16 +41,14 @@ object ShizukuHelper {
         return Pair(hasRealKeyboard, hasRealMouse)
     }
 
-    // Injeção de Toque instantânea via ADB/Shizuku Shell
-    fun injectTap(x: Int, y: Int) {
+    fun injectTap(x: Float, y: Float) {
         try {
-            Runtime.getRuntime().exec(arrayOf("sh", "-c", "input tap $x $y"))
+            Runtime.getRuntime().exec(arrayOf("sh", "-c", "input tap ${x.toInt()} ${y.toInt()}"))
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
-    // Injeção de Mouse Look / Giro de Câmera 360 fluido
     fun injectSwipe(startX: Float, startY: Float, endX: Float, endY: Float) {
         try {
             Runtime.getRuntime().exec(arrayOf("sh", "-c", "input swipe ${startX.toInt()} ${startY.toInt()} ${endX.toInt()} ${endY.toInt()} 15"))
