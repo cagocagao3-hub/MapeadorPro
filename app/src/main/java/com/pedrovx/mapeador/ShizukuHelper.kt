@@ -43,6 +43,7 @@ object ShizukuHelper {
 
     fun injectTap(x: Float, y: Float) {
         try {
+            // Garante execução via Shizuku/ADB com permissões root/shell elevadas
             Runtime.getRuntime().exec(arrayOf("sh", "-c", "input tap ${x.toInt()} ${y.toInt()}"))
         } catch (e: Exception) {
             e.printStackTrace()

@@ -28,7 +28,7 @@ class OverlayService : Service() {
     private lateinit var customCursorView: View
 
     private var isPanelOpen = false
-    private var isEditMode = false
+    private var isEditMode = true // Começa aberto em modo de edição para posicionar no HUD do FF
     private val activeKeys = mutableSetOf<Int>()
 
     private var currentAimX = 500f
@@ -58,6 +58,7 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         )
 
+        // Seta / Cursor Verde estilo GG/Panda Pro
         customCursorView = object : View(this) {
             private val paintFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#00E676")
@@ -97,7 +98,7 @@ class OverlayService : Service() {
 
         hudContainer.setOnGenericMotionListener { _, event ->
             if (!isEditMode) {
-                if (event.action == MotionEvent.ACTION_HOVER_MOVE) {
+                if (event.action == MotionEvent.ACTION_HOVER_MOVE || event.action == MotionEvent.ACTION_MOVE) {
                     val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
                     val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
 
@@ -130,7 +131,7 @@ class OverlayService : Service() {
     }
 
     fun updateCursorState() {
-        customCursorView.visibility = if (MapperConfig.isMouseSuspended) View.VISIBLE else View.INVISIBLE
+        customCursorView.visibility = if (MapperConfig.isMouseSuspended || isEditMode) View.VISIBLE else View.INVISIBLE
     }
 
     private fun handlePhysicalKeyEvent(keyCode: Int, action: Int) {
@@ -286,16 +287,16 @@ class OverlayService : Service() {
                 setStroke(2, Color.parseColor("#00E676"))
             }
             setPadding(24, 24, 24, 24)
-            visibility = View.GONE
+            visibility = View.VISIBLE // Começa aberto para facilitar a configuração inicial no HUD do jogo
         }
 
         controlPanel.addView(createGridButton("🚪 Sair") { stopSelf() })
-        controlPanel.addView(createGridButton("➕ Adicionar Componente") { showAddComponentDialog() })
-        controlPanel.addView(createGridButton("💾 Salvar") {
+        controlPanel.addView(createGridButton("➕ Adicionar Botão") { showAddComponentDialog() })
+        controlPanel.addView(createGridButton("💾 Salvar & Jogar") {
             MapperConfig.saveConfig(this@OverlayService)
             setEditMode(false)
             toggleControlPanel()
-            Toast.makeText(this@OverlayService, "Configuração salva!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@OverlayService, "HUD Salvo! Modo jogo ativado.", Toast.LENGTH_SHORT).show()
         })
         controlPanel.addView(createGridButton("⚙️ Sensi X/Y") { showSensDialog() })
         controlPanel.addView(createGridButton("🎯 Tecla Suspender") { promptSuspendKey() })
@@ -394,14 +395,7 @@ class OverlayService : Service() {
 
     private fun setEditMode(edit: Boolean) {
         isEditMode = edit
-        if (edit) {
-            hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            customCursorView.visibility = View.VISIBLE
-        } else {
-            hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            updateCursorState()
-        }
-        windowManager.updateViewLayout(hudContainer, hudParams)
+        updateCursorState()
     }
 
     private fun renderSavedControls() {
@@ -443,13 +437,14 @@ class OverlayService : Service() {
         var dY = 0f
         var moved = false
 
+        // Sistema fluído de arrastar o botão para qualquer lugar da tela (inclusive no HUD do FF)
         view.setOnTouchListener { v, event ->
-            if (!isEditMode) return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     dX = v.x - event.rawX
                     dY = v.y - event.rawY
                     moved = false
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     moved = true
@@ -459,30 +454,34 @@ class OverlayService : Service() {
                     v.y = ny
                     c.x = nx
                     c.y = ny
+                    true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved && c.type == ControlType.BUTTON) {
+                    if (!moved) {
                         promptKeyCapture(c, view)
-                    }
-                }
-            }
-            false
-        }
-
-        view.setOnLongClickListener {
-            if (isEditMode) {
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Excluir Botão")
-                    .setMessage("Deseja apagar o botão '${c.label}'?")
-                    .setPositiveButton("Excluir") { _, _ ->
-                        MapperConfig.controls.remove(c)
-                        hudContainer.removeView(view)
+                    } else {
                         MapperConfig.saveConfig(this)
                     }
-                    .setNegativeButton("Cancelar", null)
-                    .show()
-                true
-            } else false
+                    true
+                }
+                else -> false
+            }
+        }
+
+        // Excluir botão com clique longo
+        view.setOnLongClickListener {
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Excluir Botão")
+                .setMessage("Deseja apagar o botão '${c.label}'?")
+                .setPositiveButton("Excluir") { _, _ ->
+                    MapperConfig.controls.remove(c)
+                    hudContainer.removeView(view)
+                    MapperConfig.saveConfig(this)
+                    Toast.makeText(this, "Botão removido!", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            true
         }
 
         hudContainer.addView(view, lp)
@@ -510,6 +509,7 @@ class OverlayService : Service() {
                 c.inputCode = code
                 c.label = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
                 view.text = c.label
+                MapperConfig.saveConfig(this)
                 dlg.dismiss()
                 true
             } else false
@@ -521,6 +521,7 @@ class OverlayService : Service() {
                 c.inputCode = event.actionButton
                 c.label = MapperConfig.getMouseButtonName(event.actionButton)
                 view.text = c.label
+                MapperConfig.saveConfig(this)
                 dlg.dismiss()
                 true
             } else false
