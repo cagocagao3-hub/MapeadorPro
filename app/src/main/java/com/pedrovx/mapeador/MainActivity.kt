@@ -3,6 +3,7 @@ package com.pedrovx.mapeador
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -11,47 +12,49 @@ import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var statusText: TextView
+    private lateinit var lblMouse: TextView
+    private lateinit var lblKeyboard: TextView
+    private lateinit var btnStartGame: Button
+    private var selectedAppPackage: String? = null
+    private var selectedAppName: String = "Free Fire / Jogo"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        statusText = findViewById(R.id.statusText)
+        lblMouse = findViewById(R.id.lblMouseStatus)
+        lblKeyboard = findViewById(R.id.lblKeyboardStatus)
+        btnStartGame = findViewById(R.id.btnStartGame)
 
-        findViewById<Button>(R.id.btnShizuku).setOnClickListener {
-            val intent = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-            if (intent != null) startActivity(intent)
-            else Toast.makeText(this, "Instale o Shizuku no celular!", Toast.LENGTH_LONG).show()
+        btnStartGame.setOnClickListener {
+            val (kb, mouse) = ShizukuHelper.checkPeripheralsConnected(this)
+            val overlayOk = Settings.canDrawOverlays(this)
+
+            if (!overlayOk) {
+                Toast.makeText(this, "⚠️ Conceda a permissão de sobreposição de tela nas configurações!", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                return@setOnClickListener
+            }
+
+            if (selectedAppPackage == null) {
+                openGameSelector()
+            } else {
+                launchSelectedGame()
+            }
         }
 
-        findViewById<Button>(R.id.btnOverlayPerm).setOnClickListener {
+        findViewById<Button>(R.id.navShizuku).setOnClickListener {
+            val intent = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+            if (intent != null) startActivity(intent)
+            else Toast.makeText(this, "App Shizuku não encontrado!", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<Button>(R.id.navSettings).setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             } else {
-                Toast.makeText(this, "Sobreposição já ativa!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Permissões OK! Pronto para jogar.", Toast.LENGTH_SHORT).show()
             }
-        }
-
-        findViewById<Button>(R.id.btnStartHud).setOnClickListener {
-            val (kb, mouse) = ShizukuHelper.checkPeripheralsConnected(this)
-            val shizukuOk = ShizukuHelper.isShizukuInstalled(this)
-            val overlayOk = Settings.canDrawOverlays(this)
-
-            if (!shizukuOk) {
-                Toast.makeText(this, "⚠️ Shizuku necessário!", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            if (!kb || !mouse) {
-                Toast.makeText(this, "⚠️ Conecte Teclado e Mouse via OTG!", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            if (!overlayOk) {
-                Toast.makeText(this, "⚠️ Ative a Sobreposição de Tela!", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-
-            openGameSelector()
         }
     }
 
@@ -64,37 +67,49 @@ class MainActivity : AppCompatActivity() {
         val names = apps.map { pm.getApplicationLabel(it).toString() }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("🎮 Escolha o Jogo")
+            .setTitle("🎮 Selecionar Jogo")
             .setItems(names) { _, i ->
                 val app = apps[i]
-                val intent = pm.getLaunchIntentForPackage(app.packageName)
-                if (intent != null) {
-                    startService(Intent(this, OverlayService::class.java))
-                    startActivity(intent)
-                    finish()
-                } else {
-                    Toast.makeText(this, "Erro ao abrir o jogo.", Toast.LENGTH_SHORT).show()
-                }
+                selectedAppPackage = app.packageName
+                selectedAppName = pm.getApplicationLabel(app).toString()
+                btnStartGame.text = "Jogar: $selectedAppName"
+                Toast.makeText(this, "Selecionado: $selectedAppName", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancelar", null)
             .show()
     }
 
-    override fun onResume() {
-        super.onResume()
-        checkStatus()
+    private fun launchSelectedGame() {
+        val pkg = selectedAppPackage ?: return
+        val pm = packageManager
+        val intent = pm.getLaunchIntentForPackage(pkg)
+        if (intent != null) {
+            startService(Intent(this, OverlayService::class.java))
+            startActivity(intent)
+            finish()
+        } else {
+            Toast.makeText(this, "Não foi possível iniciar este jogo.", Toast.LENGTH_SHORT).show()
+        }
     }
 
-    private fun checkStatus() {
-        val shizuku = ShizukuHelper.isShizukuInstalled(this)
+    override fun onResume() {
+        super.onResume()
         val (kb, mouse) = ShizukuHelper.checkPeripheralsConnected(this)
-        val overlay = Settings.canDrawOverlays(this)
+        
+        if (mouse) {
+            lblMouse.text = "🖱️ Mouse Conectado"
+            lblMouse.setTextColor(Color.parseColor("#00E676"))
+        } else {
+            lblMouse.text = "🖱️ Desconectado"
+            lblMouse.setTextColor(Color.parseColor("#EF4444"))
+        }
 
-        val sb = StringBuilder("📊 STATUS DO SISTEMA:\n\n")
-        sb.append(if (shizuku) "🟢 Shizuku: Disponível\n" else "🔴 Shizuku: Não encontrado\n")
-        sb.append(if (kb) "🟢 Teclado OTG: Conectado\n" else "🔴 Teclado OTG: Desconectado\n")
-        sb.append(if (mouse) "🟢 Mouse OTG: Conectado\n" else "🔴 Mouse OTG: Desconectado\n")
-        sb.append(if (overlay) "🟢 Sobreposição: Liberada\n" else "🔴 Sobreposição: Bloqueada\n")
-        statusText.text = sb.toString()
+        if (kb) {
+            lblKeyboard.text = "⌨️ Teclado Conectado"
+            lblKeyboard.setTextColor(Color.parseColor("#00E676"))
+        } else {
+            lblKeyboard.text = "⌨️ Desconectado"
+            lblKeyboard.setTextColor(Color.parseColor("#EF4444"))
+        }
     }
 }

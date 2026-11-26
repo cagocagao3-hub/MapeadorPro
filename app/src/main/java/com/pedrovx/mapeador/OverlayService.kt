@@ -24,7 +24,7 @@ class OverlayService : Service() {
     private lateinit var floatingBubble: TextView
     private lateinit var bubbleParams: WindowManager.LayoutParams
 
-    private lateinit var controlPanel: LinearLayout
+    private lateinit var controlPanel: GridLayout
     private lateinit var customCursorView: View
 
     private var isPanelOpen = false
@@ -58,7 +58,7 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         )
 
-        // Seta Verde Personalizada (Cursor Ativo do Mouse)
+        // Seta Verde Neon Personalizada
         customCursorView = object : View(this) {
             private val paintFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#00E676")
@@ -91,7 +91,6 @@ class OverlayService : Service() {
             visibility = View.VISIBLE
         }
 
-        // Listener Global de Teclado Físico e Mouse OTG conectado
         hudContainer.setOnKeyListener { _, keyCode, event ->
             handlePhysicalKeyEvent(keyCode, event.action)
             true
@@ -104,11 +103,9 @@ class OverlayService : Service() {
                     val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
 
                     if (MapperConfig.isMouseSuspended) {
-                        // Move a seta verde na tela livremente
-                        customCursorView.x = (customCursorView.x + (dx * 1.5f)).coerceIn(0f, hudContainer.width - 60f)
-                        customCursorView.y = (customCursorView.y + (dy * 1.5f)).coerceIn(0f, hudContainer.height - 60f)
+                        customCursorView.x = (customCursorView.x + (dx * 1.5f)).coerceIn(0f, hudContainer.width.toFloat() - 60f)
+                        customCursorView.y = (customCursorView.y + (dy * 1.5f)).coerceIn(0f, hudContainer.height.toFloat() - 60f)
                     } else {
-                        // Mouse Look: Gira a câmera e injeta arraste
                         processMouseLook(dx, dy)
                     }
                     true
@@ -124,12 +121,15 @@ class OverlayService : Service() {
         windowManager.addView(hudContainer, hudParams)
     }
 
+    fun updateCursorState() {
+        customCursorView.visibility = if (MapperConfig.isMouseSuspended) View.VISIBLE else View.INVISIBLE
+    }
+
     private fun handlePhysicalKeyEvent(keyCode: Int, action: Int) {
         if (action == KeyEvent.ACTION_DOWN) {
-            // Tecla de Suspensão (Ex: F1)
             if (keyCode == MapperConfig.suspendKeyCode) {
                 MapperConfig.isMouseSuspended = !MapperConfig.isMouseSuspended
-                updateCursorVisibility()
+                updateCursorState()
                 return
             }
 
@@ -143,19 +143,12 @@ class OverlayService : Service() {
         }
     }
 
-    private fun updateCursorVisibility() {
-        // Se estiver suspenso, mostra a seta verde. Se não, oculta para jogar com o Mouse Look livre.
-        customCursorView.visibility = if (MapperConfig.isMouseSuspended) View.VISIBLE else View.INVISIBLE
-    }
-
     private fun triggerKeyAction(keyCode: Int, isDown: Boolean) {
-        // Joystick WASD
         if (keyCode in listOf(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D)) {
             processJoystick()
             return
         }
 
-        // Botão Simples
         if (isDown) {
             val btn = MapperConfig.controls.find { !it.isMouseButton && it.inputCode == keyCode && it.type == ControlType.BUTTON }
             if (btn != null) {
@@ -217,21 +210,20 @@ class OverlayService : Service() {
         currentAimY = ny
     }
 
-    // Bolinha Flutuante com Design Estilo HTML/CSS Moderno
     private fun setupFloatingBubble() {
         floatingBubble = TextView(this).apply {
             text = "⚡"
-            textSize = 22f
+            textSize = 20f
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#E60B0F19"))
+                setColor(Color.parseColor("#E6090D16"))
                 setStroke(3, Color.parseColor("#00E676"))
             }
         }
 
         bubbleParams = WindowManager.LayoutParams(
-            110, 110,
+            100, 100,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
@@ -276,132 +268,116 @@ class OverlayService : Service() {
         windowManager.addView(floatingBubble, bubbleParams)
     }
 
-    // Painel de Controle com Estilo CSS Moderno (Glassmorphism / Neon Dark)
+    // Painel Flutuante em Grade Exatamente Igual ao GG Mouse Pro (Estilo GG)
     private fun setupControlPanel() {
-        controlPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        controlPanel = GridLayout(this).apply {
+            columnCount = 2
+            rowCount = 3
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#F5090D16"))
                 cornerRadius = 24f
                 setStroke(2, Color.parseColor("#00E676"))
             }
-            setPadding(28, 28, 28, 28)
+            setPadding(24, 24, 24, 24)
             visibility = View.GONE
         }
 
-        val title = TextView(this).apply {
-            text = "⚙️ MAPPINGS PRO CONFIG"
-            setTextColor(Color.parseColor("#00E676"))
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, 0, 0, 16)
-        }
+        // Botões do Painel Estilo GG Pro
+        controlPanel.addView(createGridButton("🚪 Sair") { stopSelf() })
+        controlPanel.addView(createGridButton("➕ Adicionar Componente") { showAddComponentDialog() })
+        controlPanel.addView(createGridButton("💾 Salvar") {
+            MapperConfig.saveConfig(this@OverlayService)
+            setEditMode(false)
+            toggleControlPanel()
+            Toast.makeText(this@OverlayService, "Configuração salva!", Toast.LENGTH_SHORT).show()
+        })
+        controlPanel.addView(createGridButton("⚙️ Sensi X/Y") { showSensDialog() })
+        controlPanel.addView(createGridButton("🎯 Tecla Suspender") { promptSuspendKey() })
 
-        val rowAdd = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        rowAdd.addView(createStyledButton("+ Botão") {
-            setEditMode(true)
-            createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.BUTTON, KeyEvent.KEYCODE_Q, false, "Q", 500f, 400f, 100))
-        })
-        rowAdd.addView(createStyledButton("+ Analógico") {
-            setEditMode(true)
-            createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.JOYSTICK, KeyEvent.KEYCODE_W, false, "WASD", 200f, 500f, 220))
-        })
-        rowAdd.addView(createStyledButton("+ Mouse Look") {
-            setEditMode(true)
-            createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.MOUSE_LOOK, MapperConfig.suspendKeyCode, false, "MIRA", 700f, 350f, 120))
-        })
+        val lp = FrameLayout.LayoutParams(650, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        hudContainer.addView(controlPanel, lp)
+    }
 
-        val txtSensX = TextView(this).apply {
-            text = "Sensibilidade X: ${String.format("%.1f", MapperConfig.sensX)}"
+    private fun createGridButton(label: String, onClick: (View) -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            textSize = 13f
             setTextColor(Color.WHITE)
-            textSize, text = 13f, "Sensibilidade X: ${String.format("%.1f", MapperConfig.sensX)}"
-            setPadding(0, 16, 0, 4)
+            setBackgroundColor(Color.parseColor("#1E293B"))
+            setOnClickListener(onClick)
+            setPadding(16, 20, 16, 20)
+            layoutParams = GridLayout.LayoutParams().apply {
+                width = 300
+                height = GridLayout.LayoutParams.WRAP_CONTENT
+                setMargins(10, 10, 10, 10)
+            }
         }
+    }
+
+    private fun showAddComponentDialog() {
+        val options = arrayOf("➕ Botão Simples", "🕹️ Analógico WASD", "🎯 Mouse Look (Mira)")
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Adicionar Componente")
+            .setItems(options) { _, which ->
+                setEditMode(true)
+                toggleControlPanel()
+                when (which) {
+                    0 -> createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.BUTTON, KeyEvent.KEYCODE_Q, false, "Q", 500f, 400f, 100))
+                    1 -> createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.JOYSTICK, KeyEvent.KEYCODE_W, false, "WASD", 200f, 500f, 220))
+                    2 -> createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.MOUSE_LOOK, MapperConfig.suspendKeyCode, false, "MIRA", 700f, 350f, 120))
+                }
+            }
+            .create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dialog.show()
+    }
+
+    private fun showSensDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 30, 40, 10)
+        }
+
+        val txtX = TextView(this).apply { text = "Sensi X: ${MapperConfig.sensX}"; setTextColor(Color.WHITE) }
         val seekX = SeekBar(this).apply {
             max = 70
             progress = (MapperConfig.sensX * 10).toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, b: Boolean) {
                     MapperConfig.sensX = (p.coerceAtLeast(1)) / 10f
-                    txtSensX.text = "Sensibilidade X: ${String.format("%.1f", MapperConfig.sensX)}"
+                    txtX.text = "Sensi X: ${MapperConfig.sensX}"
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
         }
 
-        val txtSensY = TextView(this).apply {
-            text = "Sensibilidade Y: ${String.format("%.1f", MapperConfig.sensY)}"
-            setTextColor(Color.WHITE)
-            setPadding(0, 12, 0, 4)
-        }
+        val txtY = TextView(this).apply { text = "Sensi Y: ${MapperConfig.sensY}"; setTextColor(Color.WHITE); setPadding(0, 20, 0, 0) }
         val seekY = SeekBar(this).apply {
             max = 70
             progress = (MapperConfig.sensY * 10).toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, b: Boolean) {
                     MapperConfig.sensY = (p.coerceAtLeast(1)) / 10f
-                    txtSensY.text = "Sensibilidade Y: ${String.format("%.1f", MapperConfig.sensY)}"
+                    txtY.text = "Sensi Y: ${MapperConfig.sensY}"
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
         }
 
-        val btnSuspend = createStyledButton("Tecla Suspender: ${KeyEvent.keyCodeToString(MapperConfig.suspendKeyCode).removePrefix("KEYCODE_")}") {
-            promptSuspendKey(it as Button)
-        }
+        layout.addView(txtX)
+        layout.addView(seekX)
+        layout.addView(txtY)
+        layout.addView(seekY)
 
-        val rowActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 18, 0, 0)
-        }
-
-        val btnSave = Button(this).apply {
-            text = "✅ SALVAR E JOGAR"
-            setBackgroundColor(Color.parseColor("#00E676"))
-            setTextColor(Color.BLACK)
-            setPadding(16, 16, 16, 16)
-            setOnClickListener {
-                MapperConfig.saveConfig(this@OverlayService)
-                setEditMode(false)
-                toggleControlPanel()
-                Toast.makeText(this@OverlayService, "Configurações salvas com sucesso!", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        val btnClose = Button(this).apply {
-            text = "❌ SAIR"
-            setBackgroundColor(Color.parseColor("#EF4444"))
-            setTextColor(Color.WHITE)
-            setOnClickListener { stopSelf() }
-        }
-
-        rowActions.addView(btnSave)
-        rowActions.addView(btnClose)
-
-        controlPanel.addView(title)
-        controlPanel.addView(rowAdd)
-        controlPanel.addView(txtSensX)
-        controlPanel.addView(seekX)
-        controlPanel.addView(txtSensY)
-        controlPanel.addView(seekY)
-        controlPanel.addView(btnSuspend)
-        controlPanel.addView(rowActions)
-
-        val lp = FrameLayout.LayoutParams(700, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
-        hudContainer.addView(controlPanel, lp)
-    }
-
-    private fun createStyledButton(label: String, onClick: (View) -> Unit): Button {
-        return Button(this).apply {
-            text = label
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1E293B"))
-            setOnClickListener(onClick)
-            setPadding(12, 12, 12, 12)
-        }
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Ajustar Sensibilidade")
+            .setView(layout)
+            .setPositiveButton("OK", null)
+            .create()
+        dlg.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dlg.show()
     }
 
     private fun toggleControlPanel() {
@@ -416,9 +392,8 @@ class OverlayService : Service() {
             hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             customCursorView.visibility = View.VISIBLE
         } else {
-            hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            updateCursorVisibility()
+            hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            updateCursorState()
         }
         windowManager.updateViewLayout(hudContainer, hudParams)
     }
@@ -488,7 +463,6 @@ class OverlayService : Service() {
             false
         }
 
-        // Segurar para excluir o botão criado
         view.setOnLongClickListener {
             if (isEditMode) {
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -550,10 +524,10 @@ class OverlayService : Service() {
         box.requestFocus()
     }
 
-    private fun promptSuspendKey(btn: Button) {
+    private fun promptSuspendKey() {
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Tecla de Suspensão")
-            .setMessage("Pressione a tecla desejada (Ex: F1, TAB)...")
+            .setMessage("Pressione a tecla desejada no teclado (Ex: F1, TAB)...")
             .setNegativeButton("Cancelar", null)
             .create()
 
@@ -562,7 +536,7 @@ class OverlayService : Service() {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 MapperConfig.suspendKeyCode = code
                 val name = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
-                btn.text = "Tecla Suspender: $name"
+                Toast.makeText(this, "Tecla de suspensão definida: $name", Toast.LENGTH_SHORT).show()
                 dlg.dismiss()
                 true
             } else false
