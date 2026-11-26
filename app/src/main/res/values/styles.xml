@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mp_bg">#080D0B</color>
+    <color name="mp_panel">#111A15</color>
+    <color name="mp_green">#39F27A</color>
+    <color name="mp_text">#F2FFF6</color>
+    <style name="Theme.MapeadorPro" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#39F27A</item>
+        <item name="colorPrimaryVariant">#19B957</item>
+        <item name="colorSecondary">#39F27A</item>
+        <item name="android:colorAccent">#39F27A</item>
+        <item name="android:statusBarColor">#080D0B</item>
+        <item name="android:navigationBarColor">#080D0B</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#080D0B</item>
+    </style>
+</resources>

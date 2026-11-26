@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MapeadorPro</string>
+    <string name="accessibility_description">Recebe teclas físicas configuradas pelo usuário e executa gestos na tela quando autorizado.</string>
+</resources>
