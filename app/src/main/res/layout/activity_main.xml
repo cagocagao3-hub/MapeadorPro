@@ -10,24 +10,42 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="MAPEADOR PRO - CONFIGURAÇÃO"
+        android:text="MAPEADOR PRO - SHIZUKU"
         android:textColor="#FFFFFF"
         android:textSize="20sp"
         android:textStyle="bold"
-        android:layout_marginBottom="32dp"/>
+        android:layout_marginBottom="16dp"/>
+
+    <TextView
+        android:id="@+id/statusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Verificando status..."
+        android:textColor="#FFEB3B"
+        android:textSize="14sp"
+        android:background="#222222"
+        android:padding="12dp"
+        android:layout_marginBottom="24dp"/>
+
+    <Button
+        android:id="@+id/btnShizuku"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="1. Autorizar Shizuku"
+        android:layout_marginBottom="12dp"/>
 
     <Button
         android:id="@+id/btnOverlayPerm"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="1. Permitir Sobreposição de Tela"
-        android:layout_marginBottom="16dp"/>
+        android:text="2. Permitir Sobreposição"
+        android:layout_marginBottom="12dp"/>
 
     <Button
         android:id="@+id/btnAccessPerm"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="2. Ativar Serviço de Toque (Acessibilidade)"
+        android:text="3. Ativar Acessibilidade"
         android:layout_marginBottom="16dp"/>
 
     <Button
@@ -35,5 +53,5 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:backgroundTint="#00C853"
-        android:text="3. INICIAR HUD FLUTUANTE" />
+        android:text="INICIAR JOGO / HUD" />
 </LinearLayout>
