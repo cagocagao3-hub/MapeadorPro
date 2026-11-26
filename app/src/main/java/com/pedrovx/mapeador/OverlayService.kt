@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.IBinder
 import android.view.*
 import android.widget.*
+import kotlin.math.cos
+import kotlin.math.sin
 
 class OverlayService : Service() {
 
@@ -24,8 +26,13 @@ class OverlayService : Service() {
 
     private lateinit var controlPanel: LinearLayout
     private lateinit var customCursorView: View
+
     private var isPanelOpen = false
     private var isEditMode = false
+    private val activeKeys = mutableSetOf<Int>()
+
+    private var currentAimX = 500f
+    private var currentAimY = 500f
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -47,12 +54,11 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         )
 
-        // Cursor Gamer Personalizado (Seta Neon)
+        // Seta Verde Personalizada (Cursor Ativo do Mouse)
         customCursorView = object : View(this) {
             private val paintFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#00E676")
@@ -65,12 +71,12 @@ class OverlayService : Service() {
             }
             private val arrowPath = Path().apply {
                 moveTo(0f, 0f)
-                lineTo(0f, 42f)
-                lineTo(12f, 32f)
-                lineTo(22f, 48f)
-                lineTo(28f, 44f)
-                lineTo(18f, 28f)
-                lineTo(32f, 28f)
+                lineTo(0f, 44f)
+                lineTo(13f, 33f)
+                lineTo(23f, 50f)
+                lineTo(29f, 46f)
+                lineTo(19f, 29f)
+                lineTo(34f, 29f)
                 close()
             }
 
@@ -79,32 +85,38 @@ class OverlayService : Service() {
                 canvas.drawPath(arrowPath, paintStroke)
             }
         }.apply {
-            layoutParams = FrameLayout.LayoutParams(60, 60)
+            layoutParams = FrameLayout.LayoutParams(54, 54)
             x = 500f
             y = 500f
+            visibility = View.VISIBLE
         }
 
-        // Captura movimento do mouse na camada quando em modo jogo
-        hudContainer.setOnGenericMotionListener { _, event ->
-            if (!isEditMode && event.action == MotionEvent.ACTION_HOVER_MOVE) {
-                val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
-                val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+        // Listener Global de Teclado Físico e Mouse OTG conectado
+        hudContainer.setOnKeyListener { _, keyCode, event ->
+            handlePhysicalKeyEvent(keyCode, event.action)
+            true
+        }
 
-                if (MapperConfig.isMouseSuspended) {
-                    // Move a seta visual personalizada na tela
-                    customCursorView.x = (customCursorView.x + dx).coerceIn(0f, hudContainer.width - 50f)
-                    customCursorView.y = (customCursorView.y + dy).coerceIn(0f, hudContainer.height - 50f)
-                } else {
-                    // Manda para o motor de câmera 360° (Mouse Look)
-                    TouchInjectorService.instance?.processMouseLookDelta(dx, dy)
-                }
-                true
-            } else if (!isEditMode && event.action == MotionEvent.ACTION_BUTTON_PRESS) {
-                TouchInjectorService.instance?.handleMouseButton(event.actionButton)
-                true
-            } else {
-                false
-            }
+        hudContainer.setOnGenericMotionListener { _, event ->
+            if (!isEditMode) {
+                if (event.action == MotionEvent.ACTION_HOVER_MOVE) {
+                    val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+                    val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+
+                    if (MapperConfig.isMouseSuspended) {
+                        // Move a seta verde na tela livremente
+                        customCursorView.x = (customCursorView.x + (dx * 1.5f)).coerceIn(0f, hudContainer.width - 60f)
+                        customCursorView.y = (customCursorView.y + (dy * 1.5f)).coerceIn(0f, hudContainer.height - 60f)
+                    } else {
+                        // Mouse Look: Gira a câmera e injeta arraste
+                        processMouseLook(dx, dy)
+                    }
+                    true
+                } else if (event.action == MotionEvent.ACTION_BUTTON_PRESS) {
+                    handleMouseButtonAction(event.actionButton)
+                    true
+                } else false
+            } else false
         }
 
         hudContainer.addView(customCursorView)
@@ -112,52 +124,145 @@ class OverlayService : Service() {
         windowManager.addView(hudContainer, hudParams)
     }
 
-    // Bolinha Flutuante Minimizável (Igual GG Mouse Pro / Panda)
+    private fun handlePhysicalKeyEvent(keyCode: Int, action: Int) {
+        if (action == KeyEvent.ACTION_DOWN) {
+            // Tecla de Suspensão (Ex: F1)
+            if (keyCode == MapperConfig.suspendKeyCode) {
+                MapperConfig.isMouseSuspended = !MapperConfig.isMouseSuspended
+                updateCursorVisibility()
+                return
+            }
+
+            if (!activeKeys.contains(keyCode)) {
+                activeKeys.add(keyCode)
+                triggerKeyAction(keyCode, true)
+            }
+        } else if (action == KeyEvent.ACTION_UP) {
+            activeKeys.remove(keyCode)
+            triggerKeyAction(keyCode, false)
+        }
+    }
+
+    private fun updateCursorVisibility() {
+        // Se estiver suspenso, mostra a seta verde. Se não, oculta para jogar com o Mouse Look livre.
+        customCursorView.visibility = if (MapperConfig.isMouseSuspended) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun triggerKeyAction(keyCode: Int, isDown: Boolean) {
+        // Joystick WASD
+        if (keyCode in listOf(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D)) {
+            processJoystick()
+            return
+        }
+
+        // Botão Simples
+        if (isDown) {
+            val btn = MapperConfig.controls.find { !it.isMouseButton && it.inputCode == keyCode && it.type == ControlType.BUTTON }
+            if (btn != null) {
+                ShizukuHelper.injectTap(btn.x + (btn.size / 2f), btn.y + (btn.size / 2f))
+            }
+        }
+    }
+
+    private fun handleMouseButtonAction(buttonState: Int) {
+        val btn = MapperConfig.controls.find { it.isMouseButton && it.inputCode == buttonState && it.type == ControlType.BUTTON }
+        if (btn != null) {
+            ShizukuHelper.injectTap(btn.x + (btn.size / 2f), btn.y + (btn.size / 2f))
+        }
+    }
+
+    private fun processJoystick() {
+        val joy = MapperConfig.controls.find { it.type == ControlType.JOYSTICK } ?: return
+        val cx = joy.x + (joy.size / 2f)
+        val cy = joy.y + (joy.size / 2f)
+        val radius = joy.size * 0.4f
+
+        var dx = 0f
+        var dy = 0f
+        if (activeKeys.contains(KeyEvent.KEYCODE_W)) dy -= 1f
+        if (activeKeys.contains(KeyEvent.KEYCODE_S)) dy += 1f
+        if (activeKeys.contains(KeyEvent.KEYCODE_A)) dx -= 1f
+        if (activeKeys.contains(KeyEvent.KEYCODE_D)) dx += 1f
+
+        if (dx == 0f && dy == 0f) return
+
+        val angle = kotlin.math.atan2(dy.toDouble(), dx.toDouble())
+        val tx = cx + (cos(angle) * radius).toFloat()
+        val ty = cy + (sin(angle) * radius).toFloat()
+
+        ShizukuHelper.injectSwipe(cx, cy, tx, ty)
+    }
+
+    private fun processMouseLook(dx: Float, dy: Float) {
+        val look = MapperConfig.controls.find { it.type == ControlType.MOUSE_LOOK } ?: return
+        val bx = look.x + (look.size / 2f)
+        val by = look.y + (look.size / 2f)
+
+        if (currentAimX == 500f && currentAimY == 500f) {
+            currentAimX = bx
+            currentAimY = by
+        }
+
+        val nx = currentAimX + (dx * MapperConfig.sensX)
+        val ny = currentAimY + (dy * MapperConfig.sensY)
+
+        if (kotlin.math.abs(nx - bx) > 300f || kotlin.math.abs(ny - by) > 300f) {
+            currentAimX = bx
+            currentAimY = by
+            return
+        }
+
+        ShizukuHelper.injectSwipe(currentAimX, currentAimY, nx, ny)
+        currentAimX = nx
+        currentAimY = ny
+    }
+
+    // Bolinha Flutuante com Design Estilo HTML/CSS Moderno
     private fun setupFloatingBubble() {
         floatingBubble = TextView(this).apply {
-            text = "🎮"
-            textSize = 20f
+            text = "⚡"
+            textSize = 22f
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#E60F172A"))
-                setStroke(4, Color.parseColor("#00E676"))
+                setColor(Color.parseColor("#E60B0F19"))
+                setStroke(3, Color.parseColor("#00E676"))
             }
         }
 
         bubbleParams = WindowManager.LayoutParams(
-            115, 115,
+            110, 110,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 40
-            y = 120
+            x = 30
+            y = 150
         }
 
-        var initialX = 0
-        var initialY = 0
-        var initialTouchX = 0f
-        var initialTouchY = 0f
-        var isClick = false
+        var initX = 0
+        var initY = 0
+        var touchX = 0f
+        var touchY = 0f
+        var isClick = true
 
         floatingBubble.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    initialX = bubbleParams.x
-                    initialY = bubbleParams.y
-                    initialTouchX = event.rawX
-                    initialTouchY = event.rawY
+                    initX = bubbleParams.x
+                    initY = bubbleParams.y
+                    touchX = event.rawX
+                    touchY = event.rawY
                     isClick = true
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - initialTouchX).toInt()
-                    val dy = (event.rawY - initialTouchY).toInt()
-                    if (kotlin.math.abs(dx) > 10 || kotlin.math.abs(dy) > 10) isClick = false
-                    bubbleParams.x = initialX + dx
-                    bubbleParams.y = initialY + dy
+                    val dx = (event.rawX - touchX).toInt()
+                    val dy = (event.rawY - touchY).toInt()
+                    if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) isClick = false
+                    bubbleParams.x = initX + dx
+                    bubbleParams.y = initY + dy
                     windowManager.updateViewLayout(floatingBubble, bubbleParams)
                     true
                 }
@@ -168,71 +273,57 @@ class OverlayService : Service() {
                 else -> false
             }
         }
-
         windowManager.addView(floatingBubble, bubbleParams)
     }
 
+    // Painel de Controle com Estilo CSS Moderno (Glassmorphism / Neon Dark)
     private fun setupControlPanel() {
         controlPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F20F172A"))
-            setPadding(24, 24, 24, 24)
-            visibility = View.GONE
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F20F172A"))
+                setColor(Color.parseColor("#F5090D16"))
                 cornerRadius = 24f
-                setStroke(3, Color.parseColor("#00E676"))
+                setStroke(2, Color.parseColor("#00E676"))
             }
+            setPadding(28, 28, 28, 28)
+            visibility = View.GONE
         }
 
         val title = TextView(this).apply {
-            text = "⚙️ PAINEL MAPPINGS PRO"
+            text = "⚙️ MAPPINGS PRO CONFIG"
             setTextColor(Color.parseColor("#00E676"))
-            textSize = 16f
+            textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setPadding(0, 0, 0, 16)
         }
 
-        val rowButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-
-        val btnAddKey = createMiniButton("+ Botão") {
+        val rowAdd = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowAdd.addView(createStyledButton("+ Botão") {
             setEditMode(true)
-            createControlOnScreen(
-                MappedControl(System.currentTimeMillis().toString(), ControlType.BUTTON, KeyEvent.KEYCODE_Q, false, "Q", 450f, 350f, 110)
-            )
-        }
-
-        val btnAddJoy = createMiniButton("+ Analógico") {
+            createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.BUTTON, KeyEvent.KEYCODE_Q, false, "Q", 500f, 400f, 100))
+        })
+        rowAdd.addView(createStyledButton("+ Analógico") {
             setEditMode(true)
-            createControlOnScreen(
-                MappedControl(System.currentTimeMillis().toString(), ControlType.JOYSTICK, KeyEvent.KEYCODE_W, false, "WASD", 200f, 500f, 230)
-            )
-        }
-
-        val btnAddMira = createMiniButton("+ Mouse Look") {
+            createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.JOYSTICK, KeyEvent.KEYCODE_W, false, "WASD", 200f, 500f, 220))
+        })
+        rowAdd.addView(createStyledButton("+ Mouse Look") {
             setEditMode(true)
-            createControlOnScreen(
-                MappedControl(System.currentTimeMillis().toString(), ControlType.MOUSE_LOOK, MapperConfig.suspendKeyCode, false, "MIRA", 750f, 350f, 130)
-            )
-        }
+            createControl(MappedControl(System.currentTimeMillis().toString(), ControlType.MOUSE_LOOK, MapperConfig.suspendKeyCode, false, "MIRA", 700f, 350f, 120))
+        })
 
-        rowButtons.addView(btnAddKey)
-        rowButtons.addView(btnAddJoy)
-        rowButtons.addView(btnAddMira)
-
-        // Controles de Sensibilidade X e Y
         val txtSensX = TextView(this).apply {
-            text = "Sensi X (Horizontal): ${String.format("%.1f", MapperConfig.sensX)}"
+            text = "Sensibilidade X: ${String.format("%.1f", MapperConfig.sensX)}"
             setTextColor(Color.WHITE)
+            textSize, text = 13f, "Sensibilidade X: ${String.format("%.1f", MapperConfig.sensX)}"
             setPadding(0, 16, 0, 4)
         }
-        val seekSensX = SeekBar(this).apply {
-            max = 80
+        val seekX = SeekBar(this).apply {
+            max = 70
             progress = (MapperConfig.sensX * 10).toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
+                override fun onProgressChanged(s: SeekBar?, p: Int, b: Boolean) {
                     MapperConfig.sensX = (p.coerceAtLeast(1)) / 10f
-                    txtSensX.text = "Sensi X (Horizontal): ${String.format("%.1f", MapperConfig.sensX)}"
+                    txtSensX.text = "Sensibilidade X: ${String.format("%.1f", MapperConfig.sensX)}"
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
@@ -240,80 +331,76 @@ class OverlayService : Service() {
         }
 
         val txtSensY = TextView(this).apply {
-            text = "Sensi Y (Vertical): ${String.format("%.1f", MapperConfig.sensY)}"
+            text = "Sensibilidade Y: ${String.format("%.1f", MapperConfig.sensY)}"
             setTextColor(Color.WHITE)
             setPadding(0, 12, 0, 4)
         }
-        val seekSensY = SeekBar(this).apply {
-            max = 80
+        val seekY = SeekBar(this).apply {
+            max = 70
             progress = (MapperConfig.sensY * 10).toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
+                override fun onProgressChanged(s: SeekBar?, p: Int, b: Boolean) {
                     MapperConfig.sensY = (p.coerceAtLeast(1)) / 10f
-                    txtSensY.text = "Sensi Y (Vertical): ${String.format("%.1f", MapperConfig.sensY)}"
+                    txtSensY.text = "Sensibilidade Y: ${String.format("%.1f", MapperConfig.sensY)}"
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
         }
 
-        // Tecla de Suspensão do Mouse
-        val btnSuspendKey = createMiniButton("Tecla Suspender: ${KeyEvent.keyCodeToString(MapperConfig.suspendKeyCode).removePrefix("KEYCODE_")}") {
-            promptSuspendKeyChange(it as Button)
+        val btnSuspend = createStyledButton("Tecla Suspender: ${KeyEvent.keyCodeToString(MapperConfig.suspendKeyCode).removePrefix("KEYCODE_")}") {
+            promptSuspendKey(it as Button)
         }
 
-        // Botões inferiores: Salvar & Minimizar / Encerrar HUD
         val rowActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 16, 0, 0)
+            setPadding(0, 18, 0, 0)
         }
 
-        val btnSavePlay = Button(this).apply {
+        val btnSave = Button(this).apply {
             text = "✅ SALVAR E JOGAR"
-            setBackgroundColor(Color.parseColor("#00C853"))
+            setBackgroundColor(Color.parseColor("#00E676"))
             setTextColor(Color.BLACK)
+            setPadding(16, 16, 16, 16)
             setOnClickListener {
                 MapperConfig.saveConfig(this@OverlayService)
                 setEditMode(false)
                 toggleControlPanel()
-                Toast.makeText(this@OverlayService, "Configuração salva! Bom jogo!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@OverlayService, "Configurações salvas com sucesso!", Toast.LENGTH_SHORT).show()
             }
         }
 
-        val btnCloseHud = Button(this).apply {
-            text = "❌ FECHAR"
-            setBackgroundColor(Color.parseColor("#D50000"))
+        val btnClose = Button(this).apply {
+            text = "❌ SAIR"
+            setBackgroundColor(Color.parseColor("#EF4444"))
             setTextColor(Color.WHITE)
             setOnClickListener { stopSelf() }
         }
 
-        rowActions.addView(btnSavePlay)
-        rowActions.addView(btnCloseHud)
+        rowActions.addView(btnSave)
+        rowActions.addView(btnClose)
 
         controlPanel.addView(title)
-        controlPanel.addView(rowButtons)
+        controlPanel.addView(rowAdd)
         controlPanel.addView(txtSensX)
-        controlPanel.addView(seekSensX)
+        controlPanel.addView(seekX)
         controlPanel.addView(txtSensY)
-        controlPanel.addView(seekSensY)
-        controlPanel.addView(btnSuspendKey)
+        controlPanel.addView(seekY)
+        controlPanel.addView(btnSuspend)
         controlPanel.addView(rowActions)
 
-        val panelLp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        )
-        hudContainer.addView(controlPanel, panelLp)
+        val lp = FrameLayout.LayoutParams(700, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        hudContainer.addView(controlPanel, lp)
     }
 
-    private fun createMiniButton(label: String, onClick: (View) -> Unit): Button {
+    private fun createStyledButton(label: String, onClick: (View) -> Unit): Button {
         return Button(this).apply {
             text = label
             textSize = 12f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#1E293B"))
             setOnClickListener(onClick)
+            setPadding(12, 12, 12, 12)
         }
     }
 
@@ -327,54 +414,55 @@ class OverlayService : Service() {
         isEditMode = edit
         if (edit) {
             hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            customCursorView.visibility = View.VISIBLE
         } else {
             hudParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            updateCursorVisibility()
         }
         windowManager.updateViewLayout(hudContainer, hudParams)
     }
 
     private fun renderSavedControls() {
         for (c in MapperConfig.controls.toList()) {
-            drawControlView(c)
+            drawControl(c)
         }
     }
 
-    private fun createControlOnScreen(control: MappedControl) {
-        MapperConfig.controls.add(control)
-        drawControlView(control)
+    private fun createControl(c: MappedControl) {
+        MapperConfig.controls.add(c)
+        drawControl(c)
     }
 
-    private fun drawControlView(control: MappedControl) {
-        val btnView = TextView(this).apply {
-            text = control.label
+    private fun drawControl(c: MappedControl) {
+        val view = TextView(this).apply {
+            text = c.label
             setTextColor(Color.WHITE)
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#990F172A"))
-                val borderColor = when (control.type) {
+                setColor(Color.parseColor("#99090D16"))
+                val strokeColor = when (c.type) {
                     ControlType.MOUSE_LOOK -> Color.CYAN
                     ControlType.JOYSTICK -> Color.YELLOW
                     ControlType.BUTTON -> Color.parseColor("#00E676")
                 }
-                setStroke(4, borderColor)
+                setStroke(4, strokeColor)
             }
         }
 
-        val lp = FrameLayout.LayoutParams(control.size, control.size).apply {
-            leftMargin = control.x.toInt()
-            topMargin = control.y.toInt()
+        val lp = FrameLayout.LayoutParams(c.size, c.size).apply {
+            leftMargin = c.x.toInt()
+            topMargin = c.y.toInt()
         }
 
         var dX = 0f
         var dY = 0f
         var moved = false
 
-        btnView.setOnTouchListener { v, event ->
+        view.setOnTouchListener { v, event ->
             if (!isEditMode) return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -384,112 +472,102 @@ class OverlayService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     moved = true
-                    val newX = event.rawX + dX
-                    val newY = event.rawY + dY
-                    v.x = newX
-                    v.y = newY
-                    control.x = newX
-                    control.y = newY
+                    val nx = event.rawX + dX
+                    val ny = event.rawY + dY
+                    v.x = nx
+                    v.y = ny
+                    c.x = nx
+                    c.y = ny
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved && control.type == ControlType.BUTTON) {
-                        promptInputBinding(control, btnView)
+                    if (!moved && c.type == ControlType.BUTTON) {
+                        promptKeyCapture(c, view)
                     }
                 }
             }
             false
         }
 
-        // Segurar no botão permite excluir da tela
-        btnView.setOnLongClickListener {
+        // Segurar para excluir o botão criado
+        view.setOnLongClickListener {
             if (isEditMode) {
-                val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Excluir Botão")
-                    .setMessage("Deseja remover o botão '${control.label}'?")
+                    .setMessage("Deseja apagar o botão '${c.label}'?")
                     .setPositiveButton("Excluir") { _, _ ->
-                        MapperConfig.controls.remove(control)
-                        hudContainer.removeView(btnView)
+                        MapperConfig.controls.remove(c)
+                        hudContainer.removeView(view)
                         MapperConfig.saveConfig(this)
                     }
                     .setNegativeButton("Cancelar", null)
-                    .create()
-                dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-                dialog.show()
+                    .show()
                 true
             } else false
         }
 
-        hudContainer.addView(btnView, lp)
+        hudContainer.addView(view, lp)
     }
 
-    // Captura qualquer tecla do teclado OU clique do mouse para vincular ao botão
-    private fun promptInputBinding(control: MappedControl, btnView: TextView) {
-        val captureBox = TextView(this).apply {
-            text = "⌨️ / 🖱️ Pressione qualquer TECLA do teclado\nou CLIQUE algum botão do mouse..."
+    private fun promptKeyCapture(c: MappedControl, view: TextView) {
+        val box = TextView(this).apply {
+            text = "⌨️ Pressione uma tecla no teclado\nou clique com o mouse..."
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(40, 40, 40, 40)
             isFocusableInTouchMode = true
         }
 
-        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Mapear Botão")
-            .setView(captureBox)
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Vincular Tecla")
+            .setView(box)
             .setNegativeButton("Cancelar", null)
             .create()
 
-        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-
-        // Escuta Teclado
-        dialog.setOnKeyListener { _, keyCode, event ->
+        dlg.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dlg.setOnKeyListener { _, code, event ->
             if (event.action == KeyEvent.ACTION_DOWN) {
-                control.isMouseButton = false
-                control.inputCode = keyCode
-                control.label = KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_")
-                btnView.text = control.label
-                dialog.dismiss()
+                c.isMouseButton = false
+                c.inputCode = code
+                c.label = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
+                view.text = c.label
+                dlg.dismiss()
                 true
             } else false
         }
 
-        // Escuta Botões do Mouse
-        captureBox.setOnGenericMotionListener { _, event ->
+        box.setOnGenericMotionListener { _, event ->
             if (event.action == MotionEvent.ACTION_BUTTON_PRESS) {
-                control.isMouseButton = true
-                control.inputCode = event.actionButton
-                control.label = MapperConfig.getMouseButtonName(event.actionButton)
-                btnView.text = control.label
-                dialog.dismiss()
+                c.isMouseButton = true
+                c.inputCode = event.actionButton
+                c.label = MapperConfig.getMouseButtonName(event.actionButton)
+                view.text = c.label
+                dlg.dismiss()
                 true
             } else false
         }
 
-        dialog.show()
-        captureBox.requestFocus()
+        dlg.show()
+        box.requestFocus()
     }
 
-    private fun promptSuspendKeyChange(btn: Button) {
-        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun promptSuspendKey(btn: Button) {
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Tecla de Suspensão")
-            .setMessage("Aperte a tecla no teclado para suspender/liberar o mouse (Ex: F1, TAB, ALT)...")
+            .setMessage("Pressione a tecla desejada (Ex: F1, TAB)...")
             .setNegativeButton("Cancelar", null)
             .create()
 
-        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-        dialog.setOnKeyListener { _, keyCode, event ->
+        dlg.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dlg.setOnKeyListener { _, code, event ->
             if (event.action == KeyEvent.ACTION_DOWN) {
-                MapperConfig.suspendKeyCode = keyCode
-                val name = KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_")
+                MapperConfig.suspendKeyCode = code
+                val name = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
                 btn.text = "Tecla Suspender: $name"
-                dialog.dismiss()
+                dlg.dismiss()
                 true
             } else false
         }
-        dialog.show()
-    }
-
-    fun updateCursorState() {
-        customCursorView.visibility = if (MapperConfig.isMouseSuspended) View.VISIBLE else View.INVISIBLE
+        dlg.show()
     }
 
     override fun onDestroy() {

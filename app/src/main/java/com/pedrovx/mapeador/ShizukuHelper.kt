@@ -17,7 +17,6 @@ object ShizukuHelper {
         }
     }
 
-    // Detecção rigorosa: ignora botões de volume/power e dispositivos virtuais
     fun checkPeripheralsConnected(context: Context): Pair<Boolean, Boolean> {
         val inputManager = context.getSystemService(Context.INPUT_SERVICE) as InputManager
         val deviceIds = inputManager.inputDeviceIds
@@ -30,18 +29,33 @@ object ShizukuHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !device.isExternal) continue
 
             val sources = device.sources
-            // Teclado real possui layout alfabético completo
             if ((sources and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
                 device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
             ) {
                 hasRealKeyboard = true
             }
-
-            // Mouse físico real
             if ((sources and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE) {
                 hasRealMouse = true
             }
         }
         return Pair(hasRealKeyboard, hasRealMouse)
+    }
+
+    // Injeção de Toque instantânea via ADB/Shizuku Shell
+    fun injectTap(x: Int, y: Int) {
+        try {
+            Runtime.getRuntime().exec(arrayOf("sh", "-c", "input tap $x $y"))
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    // Injeção de Mouse Look / Giro de Câmera 360 fluido
+    fun injectSwipe(startX: Float, startY: Float, endX: Float, endY: Float) {
+        try {
+            Runtime.getRuntime().exec(arrayOf("sh", "-c", "input swipe ${startX.toInt()} ${startY.toInt()} ${endX.toInt()} ${endY.toInt()} 15"))
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 }
