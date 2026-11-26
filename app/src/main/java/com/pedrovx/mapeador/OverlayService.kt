@@ -58,7 +58,6 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         )
 
-        // Seta Verde Neon Personalizada
         customCursorView = object : View(this) {
             private val paintFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#00E676")
@@ -103,8 +102,8 @@ class OverlayService : Service() {
                     val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
 
                     if (MapperConfig.isMouseSuspended) {
-                        val maxW = (hudContainer.width - 60).toFloat().coerceAtLeast(0f)
-                        val maxH = (hudContainer.height - 60).toFloat().coerceAtLeast(0f)
+                        val maxW = (hudContainer.width - 60).coerceAtLeast(0).toFloat()
+                        val maxH = (hudContainer.height - 60).coerceAtLeast(0).toFloat()
                         customCursorView.x = (customCursorView.x + (dx * 1.5f)).coerceIn(0f, maxW)
                         customCursorView.y = (customCursorView.y + (dy * 1.5f)).coerceIn(0f, maxH)
                     } else {
@@ -468,7 +467,7 @@ class OverlayService : Service() {
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Excluir Botão")
                     .setMessage("Deseja apagar o botão '${c.label}'?")
-                    .setPositiveButton("Excluir") { _, _ ->
+                    .setPositiveButton("Exclủy") { _, _ ->
                         MapperConfig.controls.remove(c)
                         hudContainer.removeView(view)
                         MapperConfig.saveConfig(this)
