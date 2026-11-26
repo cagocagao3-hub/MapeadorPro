@@ -103,8 +103,10 @@ class OverlayService : Service() {
                     val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
 
                     if (MapperConfig.isMouseSuspended) {
-                        customCursorView.x = (customCursorView.x + (dx * 1.5f)).coerceIn(0f, hudContainer.width.toFloat() - 60f)
-                        customCursorView.y = (customCursorView.y + (dy * 1.5f)).coerceIn(0f, hudContainer.height.toFloat() - 60f)
+                        val maxW = (hudContainer.width - 60).toFloat().coerceAtLeast(0f)
+                        val maxH = (hudContainer.height - 60).toFloat().coerceAtLeast(0f)
+                        customCursorView.x = (customCursorView.x + (dx * 1.5f)).coerceIn(0f, maxW)
+                        customCursorView.y = (customCursorView.y + (dy * 1.5f)).coerceIn(0f, maxH)
                     } else {
                         processMouseLook(dx, dy)
                     }
@@ -268,7 +270,6 @@ class OverlayService : Service() {
         windowManager.addView(floatingBubble, bubbleParams)
     }
 
-    // Painel Flutuante em Grade Exatamente Igual ao GG Mouse Pro (Estilo GG)
     private fun setupControlPanel() {
         controlPanel = GridLayout(this).apply {
             columnCount = 2
@@ -282,7 +283,6 @@ class OverlayService : Service() {
             visibility = View.GONE
         }
 
-        // Botões do Painel Estilo GG Pro
         controlPanel.addView(createGridButton("🚪 Sair") { stopSelf() })
         controlPanel.addView(createGridButton("➕ Adicionar Componente") { showAddComponentDialog() })
         controlPanel.addView(createGridButton("💾 Salvar") {
